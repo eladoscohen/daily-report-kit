@@ -1,0 +1,9 @@
+{
+  "store_name": "<store display name>",
+  "ga4_property": "<GA4 property number>",
+  "composio_account": "<Composio account alias>",
+  "agent_email": "<sender email shown in the signature>",
+  "from_header": "\"<Sender Name>\" <sender@example.com>",
+  "alert_email": "<the only address failure alerts may go to>",
+  "report_file_prefix": "<attachment file name prefix>"
+}
