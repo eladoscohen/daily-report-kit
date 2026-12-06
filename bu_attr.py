@@ -9,6 +9,8 @@ Input: one or more compact order files (only orders INSIDE the store-TZ window),
   UTM codes: -=none fc=facebook/cpc fp=facebook/paid f-=facebook/(none) gps=google/product_sync gc=google/cpc
              fs=flashyapp/sms fe=flashyapp/email fw=flashyapp/whatsapp st=sms/text igs=ig/social jm=judgeme/email
              or raw 'source/medium'
+  An empty journey field (or '-') = the order has no journey data -> counted in the 'No journey data' bucket,
+  so the census N and total still match the order count.
 Usage: python3 bu_attr.py out.json orders1.txt [orders2.txt ...]
 """
 import json,sys
@@ -20,7 +22,9 @@ SRC={'G':'google','GQS':'google','D':'direct','U':'unknown','IG':'instagram','FB
 def utm(c):
     if c in UTM: return UTM[c]
     s,_,m=c.partition('/'); return (s or None, m or None)
+NOJ='No journey data'
 def bucket(v):
+    if not v or v[0]=='-': return NOJ
     s=SRC.get(v[0],v[0].lower()); us,um=utm(v[1] if len(v)>1 else '-')
     if us in('flashyapp','flashy') and um=='sms': return 'SMS (Flashy)'
     if us in('flashyapp','flashy'): return 'Email (Flashy)'
@@ -47,7 +51,9 @@ def main(out,files):
         for ln in open(f,encoding='utf-8'):
             ln=ln.strip()
             if not ln: continue
-            n,t,a,fv,lv=ln.split('|'); rows.append(dict(name=n,tags=t,amt=float(a),fv=fv.split(),lv=lv.split()))
+            p=ln.split('|')
+            assert 3<=len(p)<=5,'bad line: '+ln
+            p+=['']*(5-len(p)); n,t,a,fv,lv=p; rows.append(dict(name=n,tags=t,amt=float(a),fv=fv.split(),lv=lv.split()))
     names=[r['name'] for r in rows]; assert len(names)==len(set(names)),'duplicate orders'
     ft=defaultdict(lambda:[0,0.0]); lt=defaultdict(lambda:[0,0.0]); re_n=0; re_a=0.0
     for r in rows:
@@ -62,8 +68,9 @@ def main(out,files):
         print(f"{c:28s} FT {a['fo']:4d} {a['fr']:9.0f} {a['fp']:5.1f}%  LT {a['lo']:4d} {a['lr']:9.0f} {a['lp']:5.1f}%  D {a['d']:+8.0f}")
     fo=[r for r in rows if 'F' in r['tags']]
     fee20=[r['name'] for r in rows if r['amt']==20 and 'R' not in r['tags']]
-    res=dict(att=att,total=tot,re_n=re_n,re_amt=re_a,N=len(rows),fo_n=len(fo),fo_amt=sum(r['amt'] for r in fo),
+    noj=[r['name'] for r in rows if bucket(r['fv'])==NOJ or bucket(r['lv'])==NOJ]
+    res=dict(att=att,total=tot,re_n=re_n,re_amt=re_a,N=len(rows),no_journey=noj,fo_n=len(fo),fo_amt=sum(r['amt'] for r in fo),
              fee_orders=[r['name'] for r in rows if 'R' in r['tags']],untagged_20=fee20)
     json.dump(res,open(out,'w'),ensure_ascii=False,indent=1)
-    print('N',len(rows),'total',round(tot,2),'reattributed',re_n,round(re_a),'first_order',len(fo),'R-tagged',len(res['fee_orders']),'untagged ₪20 (check line items):',fee20)
+    print('N',len(rows),'total',round(tot,2),'reattributed',re_n,round(re_a),'first_order',len(fo),'R-tagged',len(res['fee_orders']),'untagged ₪20 (check line items):',fee20,'no journey data:',noj)
 if __name__=='__main__': main(sys.argv[1],sys.argv[2:])
