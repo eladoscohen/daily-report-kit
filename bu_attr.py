@@ -9,7 +9,7 @@ Input: one or more compact order files (only orders INSIDE the store-TZ window),
   UTM codes: -=none fc=facebook/cpc fp=facebook/paid f-=facebook/(none) gps=google/product_sync gc=google/cpc
              fs=flashyapp/sms fe=flashyapp/email fw=flashyapp/whatsapp st=sms/text igs=ig/social jm=judgeme/email
              or raw 'source/medium'
-  An empty journey field (or '-') = the order has no journey data -> counted in the 'No journey data' bucket,
+  An empty journey field (or '-' or 'NJ') = the order has no journey data -> counted in the 'No journey data' bucket,
   so the census N and total still match the order count.
 Usage: python3 bu_attr.py out.json orders1.txt [orders2.txt ...]
 """
@@ -24,7 +24,7 @@ def utm(c):
     s,_,m=c.partition('/'); return (s or None, m or None)
 NOJ='No journey data'
 def bucket(v):
-    if not v or v[0]=='-': return NOJ
+    if not v or v[0] in ('-','NJ'): return NOJ
     s=SRC.get(v[0],v[0].lower()); us,um=utm(v[1] if len(v)>1 else '-')
     if us in('flashyapp','flashy') and um=='sms': return 'SMS (Flashy)'
     if us in('flashyapp','flashy'): return 'Email (Flashy)'
