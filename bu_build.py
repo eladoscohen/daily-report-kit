@@ -20,13 +20,15 @@ def m(x,sign=False):
 def n(x): return f"{round(x):,}"
 def pct(x): return ('+' if x>=0 else '-')+f"{abs(x):.1f}%"
 
-days=D['days']            # [[label, gross, discounts(+), returns(+), net, orders, sessions], ...] 7 prior days + yesterday LAST
+days=D['days']            # [[label, gross, discounts(+), returns(+), net, orders, sessions, total_sales], ...] 7 prior days + yesterday LAST
+for x in days:
+    if len(x)<8: sys.exit(f'data.json days row {x[0]} has no total_sales (8th value) - ShopifyQL total_sales incl. VAT+shipping is required')
 PEAK=set(D.get('peak_days',[]))
 w=days[:-1]; y=days[-1]; k=len(w)
-avg=dict(g=sum(x[1] for x in w)/k,d=sum(x[2] for x in w)/k,r=sum(x[3] for x in w)/k,net=sum(x[4] for x in w)/k,o=sum(x[5] for x in w)/k,s=sum(x[6] for x in w)/k)
+avg=dict(g=sum(x[1] for x in w)/k,d=sum(x[2] for x in w)/k,r=sum(x[3] for x in w)/k,net=sum(x[4] for x in w)/k,o=sum(x[5] for x in w)/k,s=sum(x[6] for x in w)/k,tot=sum(x[7] for x in w)/k)
 avg['aov']=sum(x[1]-x[2] for x in w)/sum(x[5] for x in w); avg['cr']=sum(x[5] for x in w)/sum(x[6] for x in w)*100
-Y=dict(g=y[1],d=y[2],r=y[3],net=y[4],o=y[5],s=y[6],aov=(y[1]-y[2])/y[5],cr=y[5]/y[6]*100)
-dl={q:(Y[q]/avg[q]-1)*100 if avg[q] else 0 for q in ['net','o','aov','s','cr','r']}
+Y=dict(g=y[1],d=y[2],r=y[3],net=y[4],o=y[5],s=y[6],tot=y[7],aov=(y[1]-y[2])/y[5],cr=y[5]/y[6]*100)
+dl={q:(Y[q]/avg[q]-1)*100 if avg[q] else 0 for q in ['tot','net','o','aov','s','cr','r']}
 AVGL=D['avg_label']       # e.g. "24-30"
 json.dump(dict(avg=avg,y=Y,delta=dl),open(os.path.join(W,'computed.json'),'w'),ensure_ascii=False,indent=1)
 print('deltas',{q:round(v,1) for q,v in dl.items()},'avg',{q:round(v,3) for q,v in avg.items()})
@@ -34,15 +36,15 @@ print('deltas',{q:round(v,1) for q,v in dl.items()},'avg',{q:round(v,3) for q,v 
 def kpi(lbl,val,q,sub,good_up=True):
     up=dl[q]>=0; cls='up' if up==good_up else 'down'
     return f'<div class="kpi"><div class="kl">{lbl}</div><div class="kv">{val}</div><div class="kd {cls}">{"▲" if up else "▼"} {pct(dl[q])} מול ממוצע</div><div class="ks">{sub}</div></div>'
-kgrid=(kpi('מכירות נטו',m(Y['net']),'net','ממוצע '+m(avg['net']))+kpi('הזמנות',str(Y['o']),'o','ממוצע '+str(round(avg['o'])))
+kgrid=(kpi('סה״כ מכירות (כולל מע״מ)',m(Y['tot']),'tot','ממוצע '+m(avg['tot'])+' · נטו '+m(Y['net']))+kpi('הזמנות',str(Y['o']),'o','ממוצע '+str(round(avg['o'])))
  +kpi('AOV (תקן Shopify)',m(Y['aov']),'aov','ממוצע '+m(avg['aov']))+kpi('כניסות (Shopify)',n(Y['s']),'s','ממוצע '+n(avg['s']))
  +kpi('יחס המרה (הזמ׳/כניסות)',f"{Y['cr']:.3f}%",'cr',f"ממוצע {avg['cr']:.3f}%"+T.get('cr_avg_suffix',''))
  +kpi('החזרות (זיכויי מכר)',m(Y['r']),'r','ממוצע '+m(avg['r'])+T.get('ret_kpi_suffix',''),good_up=False))
 
 def drow(x,cls=''):
     c=f' class="{cls}"' if cls else ''
-    return f'<tr{c}><td>{x[0]}{" ◆" if x[0] in PEAK else " "}</td><td>{m(x[1])}</td><td>{m(x[2])}</td><td>{m(x[3])}</td><td>{m(x[4])}</td><td>{x[5]}</td><td>{m((x[1]-x[2])/x[5])}</td><td>{n(x[6])}</td><td>{x[5]/x[6]*100:.3f}%</td></tr>'
-trend=''.join(drow(x) for x in w)+drow(y,'yrow')+f'<tr class="avgrow"><td>ממוצע {AVGL}</td><td>{m(avg["g"])}</td><td>{m(avg["d"])}</td><td>{m(avg["r"])}</td><td>{m(avg["net"])}</td><td>{round(avg["o"])}</td><td>{m(avg["aov"])}</td><td>{n(avg["s"])}</td><td>{avg["cr"]:.3f}%</td></tr>'
+    return f'<tr{c}><td>{x[0]}{" ◆" if x[0] in PEAK else " "}</td><td>{m(x[1])}</td><td>{m(x[2])}</td><td>{m(x[3])}</td><td>{m(x[4])}</td><td>{m(x[7])}</td><td>{x[5]}</td><td>{m((x[1]-x[2])/x[5])}</td><td>{n(x[6])}</td><td>{x[5]/x[6]*100:.3f}%</td></tr>'
+trend=''.join(drow(x) for x in w)+drow(y,'yrow')+f'<tr class="avgrow"><td>ממוצע {AVGL}</td><td>{m(avg["g"])}</td><td>{m(avg["d"])}</td><td>{m(avg["r"])}</td><td>{m(avg["net"])}</td><td>{m(avg["tot"])}</td><td>{round(avg["o"])}</td><td>{m(avg["aov"])}</td><td>{n(avg["s"])}</td><td>{avg["cr"]:.3f}%</td></tr>'
 
 trk=''.join(f'<tr><td>{r[0]}</td><td>{r[1]}</td><td>{r[2]}</td><td><span class="badge {r[3].lower()}">{r[3]}</span></td><td>{r[4]}</td></tr>' for r in T['tracker'])
 
@@ -127,7 +129,7 @@ html=f'''<!doctype html>
 </div>
 <div class="panel" style="padding:8px">
 <table>
-<tr><th>תאריך</th><th>ברוטו ₪</th><th>הנחות ₪</th><th>החזרות ₪</th><th>נטו ₪</th><th>הזמנות</th><th>AOV ₪</th><th>כניסות</th><th>המרה %</th></tr>
+<tr><th>תאריך</th><th>ברוטו ₪</th><th>הנחות ₪</th><th>החזרות ₪</th><th>נטו ₪</th><th>סה״כ ₪</th><th>הזמנות</th><th>AOV ₪</th><th>כניסות</th><th>המרה %</th></tr>
 {trend}
 </table>
 </div>
@@ -227,12 +229,12 @@ def tr(c,st='background:#ffffff'): return f'<tr style="{st}">'+''.join(f'<td sty
 def ek(name,val,q,good_up=True):
     good=(dl[q]>=0)==good_up; mark=T.get('email_kpi_marks',{}).get(q,'')
     return f'<tr><td style="{TD}">{name}</td><td style="{TD}">{val}</td><td style="{TD};color:{"#1e8449" if good else "#c0392b"}">{pct(dl[q]) if q!="r" else ("+" if dl[q]>=0 else "-")+str(abs(round(dl[q])))+"%"}{mark}</td></tr>'
-ekp=(ek('מכירות נטו',m(Y['net']),'net')+ek('הזמנות',str(Y['o']),'o')+ek('AOV (תקן Shopify)',m(Y['aov']),'aov')+ek('כניסות',n(Y['s']),'s')
+ekp=(ek('סה״כ מכירות (כולל מע״מ)',m(Y['tot']),'tot')+ek('מכירות נטו',m(Y['net']),'net')+ek('הזמנות',str(Y['o']),'o')+ek('AOV (תקן Shopify)',m(Y['aov']),'aov')+ek('כניסות',n(Y['s']),'s')
      +ek('יחס המרה',f"{Y['cr']:.3f}%",'cr')+ek('החזרות',m(Y['r']),'r',good_up=False))
 last5=days[-6:-1]
-e5=''.join(tr((x[0]+(' ◆' if x[0] in PEAK else ''),m(x[4]),x[5],m((x[1]-x[2])/x[5]),n(x[6]),f"{x[5]/x[6]*100:.3f}%")) for x in last5)
-e5+=tr((y[0],m(y[4]),y[5],m(Y['aov']),n(y[6]),f"{Y['cr']:.3f}%"),'background:#eafbea;font-weight:bold')
-e5+=tr((f'ממוצע {AVGL}',m(avg['net']),round(avg['o']),m(avg['aov']),n(avg['s']),f"{avg['cr']:.3f}%"),'background:#f3ecff;font-weight:bold')
+e5=''.join(tr((x[0]+(' ◆' if x[0] in PEAK else ''),m(x[7]),m(x[4]),x[5],m((x[1]-x[2])/x[5]),n(x[6]),f"{x[5]/x[6]*100:.3f}%")) for x in last5)
+e5+=tr((y[0],m(y[7]),m(y[4]),y[5],m(Y['aov']),n(y[6]),f"{Y['cr']:.3f}%"),'background:#eafbea;font-weight:bold')
+e5+=tr((f'ממוצע {AVGL}',m(avg['tot']),m(avg['net']),round(avg['o']),m(avg['aov']),n(avg['s']),f"{avg['cr']:.3f}%"),'background:#f3ecff;font-weight:bold')
 SIG='<table dir="rtl" role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;border-top:1px solid #E3E6EA;"><tr><td style="padding:14px 0 0 16px;vertical-align:middle;"><img src="cid:lia-mark" width="52" height="52" alt="ליה" style="display:block;border:0;"></td><td style="padding-top:14px;vertical-align:middle;text-align:right;font-family:Arial,Helvetica,sans-serif;"><div style="font-size:15px;font-weight:bold;color:#232F3E;line-height:1.4;">ליה</div><div style="font-size:13px;color:#5A6470;line-height:1.4;">עוזרת ה-AI של אלעד כהן</div><div style="font-size:12px;line-height:1.4;text-align:right;"><a href="mailto:'+AE+'" style="color:#05A0D1;text-decoration:none;">'+AE+'</a></div></td></tr></table>'
 email=f'''<div dir="rtl" lang="he" style="text-align:right">
 <div style="background:#fff8d6;border:1px solid #e3cf57;border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:14px;color:#5b4a00">
@@ -254,7 +256,7 @@ email=f'''<div dir="rtl" lang="he" style="text-align:right">
 
 <h3 style="font-size:15px;margin:18px 0 8px;color:#1b2439">מגמת 7 ימים (5 ימים אחרונים + ממוצע)</h3>
 <table style="border-collapse:collapse;font-size:13px;width:100%;max-width:620px">
-<tr style="background:#1b2439;color:#fff"><th style="{TH}">תאריך</th><th style="{TH}">נטו</th><th style="{TH}">הזמנות</th><th style="{TH}">AOV</th><th style="{TH}">כניסות</th><th style="{TH}">המרה</th></tr>
+<tr style="background:#1b2439;color:#fff"><th style="{TH}">תאריך</th><th style="{TH}">סה״כ</th><th style="{TH}">נטו</th><th style="{TH}">הזמנות</th><th style="{TH}">AOV</th><th style="{TH}">כניסות</th><th style="{TH}">המרה</th></tr>
 {e5}
 </table>
 
